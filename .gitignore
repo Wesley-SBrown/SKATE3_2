@@ -36,6 +36,7 @@ box_cache/
 *.xlsx
 *.csv
 *.pkl
+*.tif
 
 # Caches
 .pytest_cache/
