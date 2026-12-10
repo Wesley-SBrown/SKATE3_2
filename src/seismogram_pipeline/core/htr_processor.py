@@ -1,8 +1,5 @@
 # src/seismogram_pipeline/core/htr_processor.py
 import os
-
-os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
-
 import cv2
 from cv2.typing import MatLike
 from PIL import Image
@@ -11,10 +8,13 @@ import torch
 
 from typing import Optional
 
+os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 def preprocess_backside(
     input_file_path: str, 
     output_file_path: Optional[str],
-    pct = 0.5
+    pct: float = 0.5
 ) -> MatLike:
     """
     Opens a backside record, splices the ROI where the handwritten text is typically located
@@ -26,6 +26,8 @@ def preprocess_backside(
         Input TIFF file path
     output_file_path : str, optional
         Output file path for extracted text
+    pct : float, default 0.5
+        Percentage of record that is subset (from the left edge)
     
     Returns
     -------
@@ -34,34 +36,34 @@ def preprocess_backside(
 
     file_path = Path(input_file_path)
     if not file_path.is_file():
-        print(f"File path is not valid: {input_file_path}")
-        return
+        raise FileNotFoundError(f"File path is not valid: {input_file_path}")
 
     img = cv2.imread(file_path, cv2.IMREAD_COLOR)
     if img is None:
-        print(f"File could not be read as an image: {input_file_path}")
+        raise TypeError(f"File could not be read as an image: {input_file_path}")
+        
 
-    h, w, _ = img.shape
+    _, w, _ = img.shape
 
     # Vast majority of handwritten text is located in the left section of the page
     left_width = int(w * pct)
     left_half = img[:, :left_width]
 
     # Rotate the image so that text runs horizontally
-    roated_img = cv2.rotate(left_half, cv2.ROTATE_90_CLOCKWISE)
+    rotated_img = cv2.rotate(left_half, cv2.ROTATE_90_CLOCKWISE)
 
     if output_file_path:
-        print(roated_img.shape)
-        cv2.imwrite(output_file_path, roated_img)
+        print(rotated_img.shape)
+        cv2.imwrite(output_file_path, rotated_img)
 
-    return roated_img
+    return rotated_img
 
 def get_vlm_pipeline(
-    force_cpu=False, 
-    model_id="Qwen/Qwen2-VL-2B-Instruct",
-    min_pixels=256 * 28 * 28,
-    max_pixels=1024 * 28 * 28,
-):
+    force_cpu: bool = False, 
+    model_id: str = "Qwen/Qwen2-VL-2B-Instruct",
+    min_pixels: int = (256 * 28 * 28),
+    max_pixels: int = (768 * 28 * 28),
+) -> tuple:
     """
     Initializes a vision model. Falls back ot cpu if requested.
     """
@@ -74,8 +76,7 @@ def get_vlm_pipeline(
 
     processor = AutoProcessor.from_pretrained(
         model_id,
-        min_pixels=min_pixels,
-        max_pixels=max_pixels
+        size={"shortest_edge": min_pixels, "longest_edge": max_pixels}
     )
 
     if device == 'CUDA':
@@ -97,9 +98,14 @@ def get_vlm_pipeline(
             torch_dtype=torch.float32
         ).to("cpu")
 
+    print(f"Model: {type(model)} | Processor: {type(processor)}")
     return model, processor
 
-def extract_text_from_region(image_np, model, processor):
+def extract_text_from_region(
+    image_np: MatLike, 
+    model, 
+    processor
+) -> str:
     """
     Queries VLM with preprocessed image
     """
@@ -155,11 +161,15 @@ if __name__=='__main__':
 
     print(f"Reading: {tif}")
 
-    # Pre-process
-    pct = 0.3
-    print(f"Cropping left {pct * 100}% of tif")
-    cropped_img = preprocess_backside(tif, cropped_preview, pct=pct)
-    print(f"Cropped image saved to: {cropped_preview}")
+    if not os.path.exists(cropped_preview):
+        # Pre-process
+        pct = 0.3
+        print(f"Cropping left {pct * 100}% of tif")
+        cropped_img = preprocess_backside(tif, cropped_preview, pct=pct)
+        print(f"Cropped image saved to: {cropped_preview}")
+    else:
+        print("Using saved cropped image...")
+        cropped_img = cv2.imread(cropped_preview, cv2.IMREAD_COLOR)
 
     # Setup model
     FORCE_CPU = False
