@@ -7,6 +7,7 @@ from typing import Optional
 import sys
 
 load_dotenv()
+SMB_MOUNT_PATH = os.getenv("SMB_MOUNT_PATH")
 SMB_SERVER = os.getenv("SMB_SERVER")
 SMB_SHARE = os.getenv("SMB_SHARE")
 
@@ -15,8 +16,11 @@ def get_mount_path() -> Path:
     Returns constructed network mount Path based on user platform
     """
 
+    if SMB_MOUNT_PATH:
+        return Path(SMB_MOUNT_PATH)
+
     if not SMB_SERVER or not SMB_SHARE:
-        raise ValueError("[ERROR] SMB_SEVER or SMB_SHARE is missing from .env")
+        raise ValueError("[ERROR] SMB_SERVER or SMB_SHARE is missing from .env")
 
     if sys.platform.startswith("linux"):
         uid = os.getuid()
