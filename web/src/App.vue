@@ -43,12 +43,16 @@ const availableOrientations = ref([
 ])
 
 const availablePeriods = ref([
-  'S', 'L', 'X'
+  'S', 'L', 'X', 'V', 'STR'
 ])
 
 const availableGains = ref([
   'L', 'H', 'X'
 ])
+
+const handleMissingMount = (event) => {
+  event.target.style.display = 'none'
+}
 
 const stationInput = ref('')
 const showStationDropDown = ref(false)
