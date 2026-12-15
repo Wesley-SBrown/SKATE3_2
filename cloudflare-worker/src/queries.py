@@ -89,5 +89,22 @@ QUERIES = {
 
         RETURN  min(record.dateTime) AS EarliestDate,
                 max(record.dateTime) AS LatestDate
+    """,
+    "station_inventory": """
+        MATCH (b:Box)
+        WHERE b.stationData IS NOT NULL
+        WITH apoc.convert.fromJsonMap(b.stationData) AS stationMap
+        UNWIND keys(stationMap) AS stCode
+        UNWIND stationMap[stCode] AS rec
+        RETURN 
+            stCode AS stationCode,
+            coalesce(rec.pier, 'N/A') AS pier,
+            coalesce(rec.period, 'N/A') AS period,
+            coalesce(rec.gain, 'N/A') AS gain,
+            coalesce(rec.orientation, 'N/A') AS orientation,
+            count(*) AS recordCount,
+            min(substring(toString(rec.dateTime), 0, 10)) AS earliestDate,
+            max(substring(toString(rec.dateTime), 0, 10)) AS latestDate
+        ORDER BY stationCode ASC, recordCount DESC
     """
 }

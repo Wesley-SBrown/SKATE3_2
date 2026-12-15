@@ -273,6 +273,78 @@ const formatDateTime = (isoString) => {
   }
   return new Intl.DateTimeFormat('en-US', options).format(date)
 }
+
+const inventoryData = ref([])
+const inventoryLoading = ref(false)
+const inventoryFilterStation = ref('')
+
+const filteredInventory = computed(() => {
+  if (!inventoryFilterStation.value) return inventoryData.value
+  return inventoryData.value.filter(
+    row => row.stationCode === inventoryFilterStation.value
+  )
+})
+
+const fetchInventory = async () => {
+  queryState.searchMode = 'inventory'
+  if (inventoryData.value.length > 0) return
+
+  // Check session cache first to save AuraDB queries
+  const cached = sessionStorage.getItem('auradb_inventory')
+  if (cached) {
+    inventoryData.value = JSON.parse(cached)
+    return
+  }
+
+  inventoryLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    const response = await fetch(CLOUDWATCH_WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ searchMode: 'station_inventory' })
+    })
+
+    if (!response.ok) throw new Error(`Server returned status ${response.status}`)
+    const data = await response.json()
+
+    if (data.results?.errors?.length > 0) {
+      throw new Error(data.results.errors.map(e => e.message).join('; '))
+    }
+
+    if (data.success && data.results?.data) {
+      const fields = data.results.data.fields
+      const values = data.results.data.values
+
+      inventoryData.value = values.map(row => {
+        const obj = {}
+        fields.forEach((field, idx) => { obj[field] = row[idx] })
+        return obj
+      })
+
+      sessionStorage.setItem('auradb_inventory', JSON.stringify(inventoryData.value))
+    }
+  } catch (err) {
+    errorMessage.value = `Failed to load inventory: ${err.message}`
+  } finally {
+    inventoryLoading.value = false
+  }
+}
+
+// Clicking a row in the Data Overview populates Advanced Search and switches tabs
+const applyInventoryCombination = (row) => {
+  queryState.stationCode = row.stationCode
+  stationInput.value = row.stationCode
+  queryState.pier = row.pier === 'N/A' ? '' : row.pier
+  queryState.period = row.period === 'N/A' ? '' : row.period
+  queryState.gain = row.gain === 'N/A' ? '' : row.gain
+  queryState.orientation = row.orientation === 'N/A' ? '' : row.orientation
+  queryState.fromDate = row.earliestDate || ''
+  queryState.toDate = row.latestDate || ''
+  queryState.searchMode = 'advanced'
+}
+
 </script>
 
 <template>
@@ -295,6 +367,12 @@ const formatDateTime = (isoString) => {
         @click="queryState.searchMode = 'advanced'"
       >
         Advanced Parameters
+      </button>
+      <button
+        :class="['tab-btn', { active: queryState.searchMode === 'inventory' }]"
+        @click="fetchInventory"
+      >
+        Data Coverage
       </button>
     </div>
 
@@ -324,6 +402,56 @@ const formatDateTime = (isoString) => {
         <button class="btn primary full-width" @click="sendQuery" :disabled="loading">
           {{ loading ? 'Executing...' : 'Submit Query' }}
         </button>
+      </div>
+    </div>
+
+    <!-- Input Controls: Data Coverage Overview -->
+    <div v-else-if="queryState.searchMode === 'inventory'" class="advanced-controls">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Filter Coverage by Station</label>
+          <select v-model="inventoryFilterStation" class="styled-select">
+            <option value="">All Stations ({{ inventoryData.length }} valid combinations)</option>
+            <option v-for="st in availableStations" :key="st" :value="st">{{ st }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div v-if="inventoryLoading" class="empty-state">
+        <p>Scanning database for valid station &amp; instrument combinations...</p>
+      </div>
+
+      <div v-else-if="filteredInventory.length > 0" class="inventory-table-wrapper">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>Station</th>
+              <th>Pier</th>
+              <th>Band</th>
+              <th>Gain</th>
+              <th>Orientation</th>
+              <th>Date Range</th>
+              <th>Records</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, idx) in filteredInventory" :key="idx">
+              <td><strong>{{ row.stationCode }}</strong></td>
+              <td>{{ row.pier }}</td>
+              <td>{{ row.period }}</td>
+              <td>{{ row.gain }}</td>
+              <td>{{ row.orientation }}</td>
+              <td>{{ row.earliestDate }} &rarr; {{ row.latestDate }}</td>
+              <td>{{ row.recordCount.toLocaleString() }}</td>
+              <td>
+                <button class="btn secondary btn-sm" @click="applyInventoryCombination(row)">
+                  Load Query
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -974,6 +1102,43 @@ body {
   word-break: break-all;
   text-align: right;
   max-width: 65%;
+}
+.inventory-table-wrapper {
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.inventory-table th {
+  position: sticky;
+  top: 0;
+  background: #21262d;
+  color: #8b949e;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid #30363d;
+}
+
+.inventory-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+  color: #c9d1d9;
+}
+
+.inventory-table tr:hover td {
+  background: rgba(88, 166, 255, 0.06);
+}
+
+.btn-sm {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
 }
 
 @keyframes fadeIn {
