@@ -155,6 +155,10 @@ class Default(WorkerEntrypoint):
                 if not data.get("data", {}).get("values", []):
                     query = QUERIES.get("record_fallback")
                     data = await self.execute_query(query=query, query_parameters=query_parameters)
+            elif mode == 'station_inventory':
+                query = QUERIES.get('station_inventory')
+                query_parameters = {}
+                data = await self.execute_query(query=query, query_parameters=query_parameters)
             else:
                 # attempt to pull all possible parameters
                 station_code = payload.get("stationCode") or None

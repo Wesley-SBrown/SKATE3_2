@@ -320,7 +320,8 @@ const fetchInventory = async () => {
       inventoryData.value = values.map(row => {
         const obj = {}
         fields.forEach((field, idx) => { obj[field] = row[idx] })
-        return obj
+        // Unwrap if the Worker nested the fields under "result"
+        return obj.result ? obj.result : obj
       })
 
       sessionStorage.setItem('auradb_inventory', JSON.stringify(inventoryData.value))
@@ -443,7 +444,7 @@ const applyInventoryCombination = (row) => {
               <td>{{ row.gain }}</td>
               <td>{{ row.orientation }}</td>
               <td>{{ row.earliestDate }} &rarr; {{ row.latestDate }}</td>
-              <td>{{ row.recordCount.toLocaleString() }}</td>
+              <td>{{ (row.recordCount ?? 0).toLocaleString() }}</td>
               <td>
                 <button class="btn secondary btn-sm" @click="applyInventoryCombination(row)">
                   Load Query
@@ -624,7 +625,7 @@ const applyInventoryCombination = (row) => {
     </div>
 
     <!---Empty State-->
-    <div v-if="results.length === 0 && !loading && !errorMessage"  class="empty-state">
+    <div v-if="results.length === 0 && !loading && !errorMessage && queryState.searchMode !== 'inventory'" class="empty-state">
       <p>No query executed yet / No results found</p>
     </div>
 
