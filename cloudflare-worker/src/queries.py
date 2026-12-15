@@ -59,8 +59,8 @@ QUERIES = {
             AND ($orientation IS NULL OR record.orientation = $orientation)
             AND ($period IS NULL OR record.period = $period)
             AND ($gain IS NULL OR record.gain = $gain)
-            AND ($from_date IS NULL OR $from_date = '' OR date(record.dateTime) >= date($from_date))
-            AND ($to_date IS NULL OR $to_date = '' OR date(record.dateTime) <= date($to_date))
+            AND ($from_date IS NULL OR $from_date = '' OR date(substring(toString(record.dateTime), 0, 10)) >= date($from_date))
+            AND ($to_date IS NULL OR $to_date = '' OR date(substring(toString(record.dateTime), 0, 10)) <= date($to_date))
           
         RETURN {
             boxNum: b.boxNum,

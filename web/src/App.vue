@@ -32,7 +32,10 @@ const availableStations = ref([
 
 const availablePiers = ref([
   'I', 'IA', 'IC', 'II', 'IIA', 'III', 'IIIA', 'IV', 
-  'V', 'VA', 'VI', 'VIA', 'VIB', 'RAD', 'EXP', 'SM'
+  'V', 'VA', 'VI', 'VIA', 'VIB', 'RAD', 'EXP', 'SM',
+  '10', '14', '16', '18', '18A', '20', '20A', '26',
+  '31', '33', '34A', '34B', '34C', '35A', '35B', '38A',
+  '38B', '60'
 ])
 
 const availableOrientations = ref([
@@ -122,6 +125,10 @@ const sendQuery = async () => {
     }
 
     const data = await response.json()
+
+    if (data.results?.errors?.length > 0) {
+      throw new Error(data.results.errors.map(e => e.message).join('; '))
+    }
 
     if (data.success && data.results && data.results.data) {
       const fields = data.results.data.fields
