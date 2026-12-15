@@ -3,7 +3,7 @@
 <script setup>
 // manages component's reactivity, network requests & utility funcs w/ Vue3's Composition API
 
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 
 // create state obj to contain query filters / parameters
 const queryState = reactive({
@@ -39,7 +39,7 @@ const availablePiers = ref([
 ])
 
 const availableOrientations = ref([
-  'N', 'S', 'E', 'W', 'Z', 'NE', 'NZ', 'X'
+  'N', 'S', 'E', 'W', 'Z', 'NE', 'NZ', 'X', 'T', 'EW'
 ])
 
 const availablePeriods = ref([
@@ -285,11 +285,9 @@ const filteredInventory = computed(() => {
   )
 })
 
-const fetchInventory = async () => {
-  queryState.searchMode = 'inventory'
+const loadInventoryData = async () => {
   if (inventoryData.value.length > 0) return
 
-  // Check session cache first to save AuraDB queries
   const cached = sessionStorage.getItem('auradb_inventory')
   if (cached) {
     inventoryData.value = JSON.parse(cached)
@@ -320,7 +318,6 @@ const fetchInventory = async () => {
       inventoryData.value = values.map(row => {
         const obj = {}
         fields.forEach((field, idx) => { obj[field] = row[idx] })
-        // Unwrap if the Worker nested the fields under "result"
         return obj.result ? obj.result : obj
       })
 
@@ -332,6 +329,70 @@ const fetchInventory = async () => {
     inventoryLoading.value = false
   }
 }
+
+const openInventoryTab = () => {
+  queryState.searchMode = 'inventory'
+  loadInventoryData()
+}
+
+onMounted(() => {
+  loadInventoryData()
+})
+
+// Helper: filters inventoryData by stationCode and any other active filters (excluding the field being populated)
+const getValidOptions = (targetField, fallbackList) => {
+  const station = queryState.stationCode.trim().toUpperCase()
+
+  // If no station is selected (or inventory hasn't loaded yet), show all options
+  if (!station || inventoryData.value.length === 0) {
+    return fallbackList.value
+  }
+
+  const matchingRows = inventoryData.value.filter(row => {
+    if (row.stationCode !== station) return false
+    if (targetField !== 'pier' && queryState.pier && row.pier !== queryState.pier) return false
+    if (targetField !== 'period' && queryState.period && row.period !== queryState.period) return false
+    if (targetField !== 'gain' && queryState.gain && row.gain !== queryState.gain) return false
+    if (targetField !== 'orientation' && queryState.orientation && row.orientation !== queryState.orientation) return false
+    return true
+  })
+
+  // Extract unique non-'N/A' values preserving display order
+  const uniqueSet = new Set(
+    matchingRows
+      .map(r => r[targetField])
+      .filter(val => val && val !== 'N/A')
+  )
+
+  // Keep preferred ordering, then any unexpected codes from the DB
+  const ordered = fallbackList.value.filter(item => uniqueSet.has(item))
+  const extras = [...uniqueSet].filter(item => !fallbackList.value.includes(item))
+  return [...ordered, ...extras]
+}
+
+const validPiers = computed(() => getValidOptions('pier', availablePiers))
+const validPeriods = computed(() => getValidOptions('period', availablePeriods))
+const validGains = computed(() => getValidOptions('gain', availableGains))
+const validOrientations = computed(() => getValidOptions('orientation', availableOrientations))
+
+// Automatically clear any selected filter that is no longer valid for the newly chosen station/filters
+watch(
+  [() => queryState.stationCode, validPiers, validPeriods, validGains, validOrientations],
+  () => {
+    if (queryState.pier && !validPiers.value.includes(queryState.pier)) {
+      queryState.pier = ''
+    }
+    if (queryState.period && !validPeriods.value.includes(queryState.period)) {
+      queryState.period = ''
+    }
+    if (queryState.gain && !validGains.value.includes(queryState.gain)) {
+      queryState.gain = ''
+    }
+    if (queryState.orientation && !validOrientations.value.includes(queryState.orientation)) {
+      queryState.orientation = ''
+    }
+  }
+)
 
 // Clicking a row in the Data Overview populates Advanced Search and switches tabs
 const applyInventoryCombination = (row) => {
@@ -371,7 +432,7 @@ const applyInventoryCombination = (row) => {
       </button>
       <button
         :class="['tab-btn', { active: queryState.searchMode === 'inventory' }]"
-        @click="fetchInventory"
+        @click="openInventoryTab"
       >
         Data Coverage
       </button>
@@ -488,7 +549,7 @@ const applyInventoryCombination = (row) => {
           <label>Pier</label>
           <select v-model="queryState.pier" class="styled-select">
             <option value="">All Piers</option>
-            <option v-for="pier in availablePiers" :key="pier">{{ pier }}</option>
+            <option v-for="pier in validPiers" :key="pier" :value="pier">{{ pier }}</option>
           </select>
         </div>
         <div>
@@ -496,30 +557,30 @@ const applyInventoryCombination = (row) => {
       </div>
 
       <div class="form-row">
-        <!--Period-->
+        <!-- Period -->
         <div class="form-group">
           <label>Band Code</label>
           <select v-model="queryState.period" class="styled-select">
             <option value="">All Bands</option>
-            <option v-for="period in availablePeriods" :key="period">{{ period }}</option>
+            <option v-for="period in validPeriods" :key="period" :value="period">{{ period }}</option>
           </select>
         </div>
 
-        <!--Gain-->
+        <!-- Gain -->
         <div class="form-group">
           <label>Gain</label>
           <select v-model="queryState.gain" class="styled-select">
             <option value="">All Gains</option>
-            <option v-for="gain in availableGains" :key="gain">{{ gain }}</option>
+            <option v-for="gain in validGains" :key="gain" :value="gain">{{ gain }}</option>
           </select>
         </div>
 
-        <!--Orientation-->
+        <!-- Orientation -->
         <div class="form-group">
           <label>Orientation</label>
           <select v-model="queryState.orientation" class="styled-select">
             <option value="">All Orientations</option>
-            <option v-for="orientation in availableOrientations" :key="orientation">{{ orientation }}</option>
+            <option v-for="orientation in validOrientations" :key="orientation" :value="orientation">{{ orientation }}</option>
           </select>       
         </div>
       </div>
